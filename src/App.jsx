@@ -35,15 +35,17 @@ const LABELS = "BCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
 const DIFFICULTIES = {
   easy: { label: "Easy", desc: "4-9 moves" },
-  medium: { label: "Medium", desc: "10-16 moves" },
-  hard: { label: "Hard", desc: "17-25 moves" },
-  expert: { label: "Expert", desc: "26+ moves" },
+  medium: { label: "Medium", desc: "10-19 moves" },
+  hard: { label: "Hard", desc: "20-35 moves" },
+  expert: { label: "Expert", desc: "36+ moves" },
 };
 
 // Pre-solved Rush Hour puzzle database.
-// easy/medium/hard generated with Michael Fogleman's rush library (github.com/fogleman/rush),
-// each verified solvable with exact optimal move count. expert boards are the wall-free
-// hardest puzzles from his complete database (michaelfogleman.com/rush/).
+// Generated with Michael Fogleman's rush library (github.com/fogleman/rush),
+// each verified solvable with exact optimal move count via BFS. Buckets are by
+// optimal move count: easy 4-9, medium 10-19, hard 20-35, expert 36+ (the 40-51
+// expert entries are wall-free hardest puzzles from his complete database at
+// michaelfogleman.com/rush/).
 // Format: [optimalMoves, boardString] where boardString is 36 chars row-major,
 // o=empty, A=hero car, B-Z=other pieces.
 const PUZZLE_DB = {
@@ -146,6 +148,7 @@ const PUZZLE_DB = {
     [10, "BBoooCoooooCAAoooCoDEEEooDoFGGHHHFoo"],
     [10, "BBooooCCCoooAADEFoooDEFGooDooGHHHooG"],
     [10, "BCCCDEBFooDEBFAADEooooooooGoHHooGooo"],
+    [10, "BCCCDEBoooDEAAoFDEoooFoooGoHHHoGoooo"],
     [10, "BCDoooBCDoEEAADoFoGGGoFHoooooHoooooH"],
     [10, "BCDoooBCDoooAADooooooEoFGGGEoFooHHoF"],
     [10, "BoCoooBoCDooAACDoooEFFFGoEHHoGoEoooG"],
@@ -159,9 +162,12 @@ const PUZZLE_DB = {
     [10, "ooBBCoooDDCEooAACEoooFGGoooFoooooFHH"],
     [10, "ooBCCCooBDEEoAADooooooooFFGGGHoooooH"],
     [10, "ooBCDDooBCooAABoooooooooEEEoFGooHHFG"],
+    [10, "ooBoCCooBoooAABooooooDDDEEEoFGooooFG"],
+    [10, "ooBoooooBCCCAABoDoooooDEoooFFEGGGooE"],
     [10, "oooBBCoooDoCAAoDoEFFFDoEGooHHHGooooo"],
     [10, "ooooBCoooDBCoAADBCoooDEEooFGGGooFoHH"],
     [10, "ooooBCooooBCAADEBCooDEooooFEGGooFHHH"],
+    [10, "ooooBCooooBCoAADBCoooDEEooFDGGooFHHH"],
     [10, "ooooBoooCCBDAAoEBDFooEGGFooEooFooHHH"],
     [10, "ooooBooooCBoDAACBoDooEooooFEGGooFHHH"],
     [10, "ooooBooooCBooAACBDoooEoDooFEGGooFHHH"],
@@ -169,10 +175,12 @@ const PUZZLE_DB = {
     [10, "ooooBoooooBoooAABCoDDEoCoFGEoooFGHHH"],
     [10, "ooooBoooooBoooAABooCCDoooEFDGGoEFHHH"],
     [10, "oooooBoCCCoBDoAAEBDoFGEoooFGooooFGHH"],
+    [10, "ooooooBBBCCCAADoEoooDoEFooDGoFHHHGoF"],
     [10, "ooooooooBBoCooAAoCDEEEoCDoFGGGDoFoHH"],
     [11, "BBBoooooCoooAACoooooCDDDEEFFFGHHHooG"],
     [11, "BBCCCDooooEDooAAEoooFGGGooFoooooFoHH"],
     [11, "BBooCoooooCooDAACooDEFoooGEFoooGEFHH"],
+    [11, "BCooooBCoDDEBCoAAEFFoGoEoooGHHoooooo"],
     [11, "ooBBCooooDCoAAoDCoEEEDooFooGGGFoooHH"],
     [11, "ooBCCCooBoDDAABoooooEEoFGGGooFooHHoF"],
     [11, "ooBCCCooBoDDAABooooooooEFFFooEGGHHHE"],
@@ -186,9 +194,11 @@ const PUZZLE_DB = {
     [11, "ooooBCooDDBCooAABCooEFooooEFGGooEFHH"],
     [11, "oooooBoCCCDBooAADBoooEFFooGEHHooGEoo"],
     [11, "oooooBoooCCBAAoDEBFFFDEoGooDooGooHHH"],
+    [11, "ooooooBBBCooAAoCDooEFFDooEGoDooEGoHH"],
     [11, "oooooooBooooCBAADoCEEEDoooFGDoooFGHH"],
     [12, "BBBCDEoooCDEAAFoDEooFoooooGoHHooGooo"],
     [12, "BBBooCooDooCAADoooooDoEEFFFoGoHHHoGo"],
+    [12, "BBoCDooooCDoEAACooEoooooFoGHHHFoGooo"],
     [12, "ooBBBCoooDoCoAADoooooDEEooFGGGooFHHH"],
     [12, "ooBoCCooBoDDAABoooEEFFFGoooooGHHHooG"],
     [12, "oooBBBoooooooooAACDDDEFCooGEFCooGHHH"],
@@ -200,18 +210,23 @@ const PUZZLE_DB = {
     [13, "BCooDDBCooEoBoAAEoFFGoEoooGoHHoooooo"],
     [13, "BCooooBCooooBAADEoFFFDEoooGDEoooGHHH"],
     [13, "BoCoDDBoCoooAACooooooooEFFFoGEHHHoGE"],
+    [13, "BoooCCBoDDEoBoAAEoFFGoEoooGoHHoooooo"],
+    [13, "BoooCDBoooCDBoAACDooooooooEFFFGGEoHH"],
+    [13, "oBCCDEoBooDEoBAADEoooooooooFGGHHHFoo"],
     [13, "ooBoooooBoooAABoooCoDDDECFFFGECHHoGE"],
     [13, "ooooBooCCCBoooAABoooDEEFooDGoFHHHGoF"],
+    [14, "oBoooooBooCDoBAACDEEEoCDooFGGGooFHHH"],
     [14, "ooBBCCooooDEooAADEFFFoDEooGHHHooGooo"],
     [14, "ooBooCooBooCAABDoCoooDEoFGHHEoFGooEo"],
     [14, "ooooooBoCooDBoCAADBoCEEDoooFGGHHHFoo"],
     [15, "BBCoooooCoooAACoooooooDoEFGGDoEFHHDo"],
     [15, "BoooooBoooooAAoCooDDoCEFoGoCEFoGHHoF"],
     [15, "oBoooooBooCooBAACoDDEoCoooEFGGoHHFoo"],
+    [15, "ooBBBoooCooDooCAADooCEEDoooFGGHHHFoo"],
     [15, "ooBoooooBooCooBAACoDDEECoooFGGHHHFoo"],
+    [15, "ooBoooooBoooAABooCooooDCEFGGDoEFHHDo"],
     [16, "ooBCooooBCooAABCooooooDoEFGGDHEFooDH"],
-  ],
-  hard: [
+    [16, "oooooBooooCBooAACBDDEoCooFEGHHoFEGoo"],
     [17, "BBBCDooEoCDooEAADoooFoooooFGGHooFooH"],
     [17, "BBBooCooDooCAADooCooDEFFGGGEHoooooHo"],
     [17, "BBBooCooDooCAADooCooDoEEFFFoGoHHHoGo"],
@@ -245,8 +260,12 @@ const PUZZLE_DB = {
     [17, "ooooooooooooAAoBCoDDoBCEFGoBCEFGHHHE"],
     [17, "oooooooooooooAABooCCDBEFoGDBEFoGHHEo"],
     [18, "BBBCDooEoCDooEAADoooFooGooFHHGooFooG"],
+    [18, "BBBooCooDooCooDAACEEEFooooGFooooGFHH"],
     [18, "BCCCDoBoEoDoAAEooooooFGGHHHFoooooFoo"],
+    [18, "BooCCCBoooDoBAAoDooEEEDoooFGHHooFGoo"],
     [18, "BooCCCBoooDoBoAADoEEEoDoooFGHHooFGoo"],
+    [18, "BoooooBoooooBAACooDDECoFoGECoFoGHHHF"],
+    [18, "oBCDDooBCoooAACooooooooEFFFGHEoooGHE"],
     [18, "oBoCCCDBooEoDBAAEoFFGoEoooGHHHoooooo"],
     [18, "oBoooooBooCooBAACoDDoECoFooEGGFooHHH"],
     [18, "ooBCCoDDBooooAAEooFFFEooGooEooGHHHoo"],
@@ -254,18 +273,26 @@ const PUZZLE_DB = {
     [18, "ooBCooooBCooAABDoooEoDoFoEGGoFHHHooF"],
     [18, "ooBoooooBoCCAABoDoEFFFDGEooooGEooHHG"],
     [18, "ooBoooooBoooAABoCoDoooCEDFFoGEHHHoGE"],
+    [18, "ooooooooBCooAABCooDDBEFoGHHEFoGoooFo"],
     [18, "ooooooooBoooAABoooCCBDEoFGGDEoFHHDEo"],
+    [18, "oooooooooBooAAoBCDEEoBCDoFGGCDoFoHHH"],
     [18, "oooooooooBooAAoBCoDDoBCEoFGGCEoFHHHE"],
+    [18, "oooooooooBooAAoBooCCoBDEoFGGDEoFHHDE"],
     [18, "oooooooooBoooAABooCCDBoEoFDGGEoFHHoE"],
+    [18, "ooooooooooooAAoBCoDEEBCFDGoBCFDGHHHF"],
     [18, "oooooooooooooAABCDEEoBCDoFGBCDoFGHHH"],
     [19, "BBBoCDoEooCDoEAAFoooooFoooGoHHooGooo"],
     [19, "BCoDDDBCooEoBAAoEoFFGoEoooGHHHoooooo"],
     [19, "BoCCCDBooEoDBAAEooFFGEooooGHHHoooooo"],
     [19, "BooCCCBooDooBAADEoFFGDEoooGHHHoooooo"],
+    [19, "BooooCBoDDDCBoEAACooEFoooooFGGHHHFoo"],
     [19, "oBoCCCoBooDooBAADoEEFoDoooFGGGHHHooo"],
     [19, "ooBoCCooBooDooBAADEEEFoDoooFGGooooHH"],
     [19, "ooBoooCCBoDoEoAADoEFFFDoEooGHHoooGoo"],
+  ],
+  hard: [
     [20, "BBBCoooooCDDAAEoooooEFFFooEooGooHHHG"],
+    [20, "BooCCCBooDEoBAADEoFFGDEoooGHHHoooooo"],
     [20, "ooBoooooBoCCAABoDEFFFoDEoooGGEoooHHH"],
     [20, "oooooooooBCooAABCoDDEBCoFGEHHoFGEooo"],
     [20, "oooooooooooooAABCoDDEBCoFGEBCoFGEHHo"],
@@ -274,11 +301,13 @@ const PUZZLE_DB = {
     [21, "ooBoooooBooCooBAACoDDEoCFGoEHHFGoEoo"],
     [21, "ooBoooooBooCooBAACoDDEoCoFoEGGoFoEHH"],
     [21, "ooBoooooBoooooBAACoDDEoCFGoEoCFGoEHH"],
+    [21, "oooooooooBCooAABCoDDEBCFoGEHHFoGEooF"],
     [21, "oooooooooBCooAABCoDDEBCooFEGGooFEHHo"],
     [21, "oooooooooooooAABCoDDEBCFoGEBCFoGEHHF"],
     [22, "ooBCDDooBCEEAABooFooGGGFoooooFoooHHH"],
     [22, "ooBCDDooBCEEAABoooooFFFGoooooGooHHHG"],
     [22, "ooBCooooBCDDAABoEFoGGGEFoooooFoooHHH"],
+    [22, "ooBCooooBCDDAABoEooFFFEGoooooGooHHHG"],
     [22, "ooooooooBoooAABCDoEEFCDooGFCDooGHHHo"],
     [22, "ooooooooBoooAABCooDDECoFoGECoFoGHHHF"],
     [23, "BBCDooEoCDooEAADooEFFFooGGGoooHHoooo"],
@@ -288,78 +317,83 @@ const PUZZLE_DB = {
     [24, "BoCCCDBoEooDAAEFoDoooFoooooGHHoooGoo"],
     [24, "ooBoooooBCooAABCooDoEEEFDGGHoFoooHoF"],
     [25, "BBCDooEoCDooEAADooEooFFFGGGoHoooooHo"],
+    [27, "BBoCooDooCooDAACooDoEFFFooEoGoHHHoGo"],
+    [27, "BBoCooDooCooDAACooDoEFFFooEooGHHHooG"],
+    [27, "BoCDDEBoCooEooCAAEoooFGGoooFoooHHFoo"],
+    [27, "BoCooDBoCEEDooCAADoooFGGoooFoooHHFoo"],
+    [33, "BBCooDooCooDooCAADoooEFFGHHEooGooEoo"],
   ],
   expert: [
-    [51, "GBBoLoGHIoLMGHIAAMCCCKoMooJKDDEEJFFo"],
-    [50, "ooIBBBooIKooAAJKoLCCJDDLGHEEoLGHFFoo"],
-    [49, "BBBKLMHCCKLMHoAALMDDJooooIJEEooIFFGG"],
-    [49, "oooJBBoCCJLoAAIKLoDDIKEEHFFFoMHoGGoM"],
-    [49, "oooJBBoCCJLoAAIKLoDDIKEEHFFFoMHGGGoM"],
-    [49, "ooHBBBooHJooAAIJoKCCIDDKoGEEoKoGFFoo"],
+    [40, "BBHoCCooHDDKAAIooKGoIEELGFFJoLGooJoo"],
+    [40, "BBHoooFoHCCCFAAIJKDDoIJKGooIoLGEEEoL"],
+    [40, "BBHoooGoHCCoGoAAJoDDoIJoEEEIKoFFoIKo"],
+    [40, "FoBBBoFooHJoAAoHJKCCCIJKooGIDDEEGooo"],
+    [40, "FoooooFBBBoKAAGHJKCCGHJKoooIDDoEEIoo"],
+    [40, "oGBBBKoGoooKoAAIJLCCHIJLFoHDDLFoHEEE"],
+    [40, "ooGBBBooGoooAAHIJKCCHIJKoFDDoKoFEEEo"],
+    [41, "BBBIJoCCCIJLAAoIKLGoDDKMGoHEEMFFHooo"],
+    [41, "BBGooKFoGCCKFoAAIoDDoHIoEEEHJooooHJo"],
+    [41, "BBHoooGoHCCoGoAAJoDDoIJoEEEIKoFFFIKo"],
+    [41, "BBoIJoCCCIJLAAoIKLGoDDKMGoHEEMFFHooo"],
+    [41, "GBBBoKGoHCCKAAHIoLoDDIoLoooJEEFFFJoo"],
+    [41, "GoBBCCGDDDoKAAHIoKooHIEEoFFFJLooooJL"],
+    [41, "GooJBBGooJCCHAAJooHoIDDKEEIooKFFFooK"],
+    [41, "oBBBKMCCoIKMAAoILNGDDJLNGoHJEEFFHooo"],
+    [41, "ooGBBJooGHoJAAGHoJFCCCooFDDIooEEoIoo"],
+    [42, "BBBooKooHooKooHAAKCCIJooFGIJDDFGEEEo"],
+    [42, "BBGooKFoGCCKFoAAIKDDoHIoEEEHJooooHJo"],
+    [42, "BBHooLGoHCCLGoAAJoDDoIJoEEEIKoFFoIKo"],
+    [42, "BBICCoHoIoKoHAAoKoHDDDKooooJEEFFoJGG"],
+    [42, "FBBoKoFGHoKLFGHAALCCCJoLooIJDDEEIooo"],
+    [42, "FoBBBoFooHJKAAoHJKCCCIJKooGIDDEEGooo"],
+    [42, "GBBICCGoHIoKAAHooKooHDDKoooJEEFFFJoo"],
+    [42, "GoBBooGCCCKoAAHIKoDDHIKooooJEEoFFJoo"],
+    [42, "GoBBooGCCCoKAAHIoKDDHIoKoooJEEoFFJoo"],
+    [42, "HoBBBoHCCJLoAAIJLoDDIKLooooKEEoFFGGo"],
+    [42, "ooHBBBooHoooAAIJKLCCIJKLFGDDoLFGEEEo"],
+    [43, "BBHCCCooHooJAAHooJGDDEEJGFFIoooooIoo"],
+    [43, "BBHooLGoHCCLGoAAJoDDoIJoEEEIKoFFFIKo"],
+    [43, "GBBBooGCCCKoAAHIKoDDHIKooooJEEoFFJoo"],
+    [43, "GBBBooGCCCoKAAHIoKDDHIoKoooJEEoFFJoo"],
+    [43, "GooBBBGooIoLAAoIKLCCCJKLooHJDDEEHFFo"],
+    [43, "HoBBBMHCCJLMAAIJLoDDIKLooooKEEoFFGGo"],
+    [43, "ooGBBBooGooKAAHIJKCCHIJLFDDooLFEEEoL"],
+    [43, "ooGBBKooGHoKAAGHJKFCCCJoFDDIooEEoIoo"],
+    [43, "ooHBBKooHIoKAAHIoKGCCCooGDDJooEEoJFF"],
+    [44, "BBGooKFoGCCKFoAAILDDoHILEEEHJooooHJo"],
+    [44, "BBHooLGoHCCLGoAAJLDDoIJoEEEIKoFFFIKo"],
+    [44, "BBHooLGoHCCLGoAAJLDDoIJoEEEIKoFFoIKo"],
+    [44, "BBICCoHoIoKoHAAoKLHDDDKLoooJEEFFoJGG"],
+    [44, "GBBoLMGHIoLMGHIAANCCJKoNooJKDDoEEFFo"],
+    [44, "GoBBooGCCCKLAAHIKLDDHIKLoooJEEoFFJoo"],
+    [44, "GoBBooGCCCKoAAHIKLDDHIKLoooJEEoFFJoo"],
+    [44, "GoBBooGCCCoLAAHIKLDDHIKLoooJEEoFFJoo"],
+    [44, "HoBBBMHCCJLMAAIJLMDDIKLooooKEEoFFGGo"],
+    [45, "BBHooLGoHCCLGoAAJMDDoIJMEEEIKoFFoIKo"],
+    [45, "BBICCoDDIoKoHAAoKLHEEEKLHooJooFFoJGG"],
+    [45, "BBICCoHoIoKLHAAoKLHDDDKLoooJEEFFoJGG"],
+    [45, "FBBIJKFoGIJKAAGIoLCCDDoLooHoooooHEEE"],
+    [45, "GBBBooGCCCKLAAHIKLDDHIKLoooJEEoFFJoo"],
+    [45, "GBBBooGCCCKoAAHIKLDDHIKLoooJEEoFFJoo"],
+    [45, "GBBBooGCCCoLAAHIKLDDHIKLoooJEEoFFJoo"],
+    [45, "ooHBBLooHIoLAAHIKLGCCCKoGDDJooEEoJFF"],
+    [46, "BBBKLoHCCKLoHoAALoDDJooooIJEEooIFFGG"],
+    [46, "BBHooLGoHCCLGoAAJMDDoIJMEEEIKoFFFIKo"],
+    [46, "BBICCCooIooKAAIooKHDDEEKHFFJooGGoJoo"],
+    [46, "BBICCoDDIoKLHAAoKLHEEEKLHooJooFFoJGG"],
+    [47, "BBCCLoooJoLMIoJAAMIDDEEMoFFKooGGGKHH"],
+    [47, "BBJCCoDDJoLMIAAoLMIEEELMIooKFFGGoKHH"],
+    [47, "ooGBBBooGIooAAHIoJCCHDDJoFEEoJoFoooo"],
+    [47, "oooIBBoCCIKoAAHJKoDDHJEEGFFFoLGooooL"],
     [48, "BBBKLMHCCKLMHoAALoDDJooooIJEEooIFFGG"],
     [48, "GooBBBGCCJoKAAHJoKooHDDKooIEEoooIFFF"],
     [48, "ooHBBBooHJooAAIJoKCCIDDKFGEEoKFGoooo"],
-    [47, "BBCCLoooJoLMIoJAAMIDDEEMoFFKooGGGKHH"],
-    [47, "BBJCCoDDJoLMIAAoLMIEEELMIooKFFGGoKHH"],
-    [47, "oooIBBoCCIKoAAHJKoDDHJEEGFFFoLGooooL"],
-    [47, "ooGBBBooGIooAAHIoJCCHDDJoFEEoJoFoooo"],
-    [46, "BBBKLoHCCKLoHoAALoDDJooooIJEEooIFFGG"],
-    [46, "BBHooLGoHCCLGoAAJMDDoIJMEEEIKoFFFIKo"],
-    [46, "BBICCoDDIoKLHAAoKLHEEEKLHooJooFFoJGG"],
-    [46, "BBICCCooIooKAAIooKHDDEEKHFFJooGGoJoo"],
-    [45, "BBHooLGoHCCLGoAAJMDDoIJMEEEIKoFFoIKo"],
-    [45, "GBBBooGCCCoLAAHIKLDDHIKLoooJEEoFFJoo"],
-    [45, "GBBBooGCCCKoAAHIKLDDHIKLoooJEEoFFJoo"],
-    [45, "GBBBooGCCCKLAAHIKLDDHIKLoooJEEoFFJoo"],
-    [45, "BBICCoDDIoKoHAAoKLHEEEKLHooJooFFoJGG"],
-    [45, "BBICCoHoIoKLHAAoKLHDDDKLoooJEEFFoJGG"],
-    [45, "ooHBBLooHIoLAAHIKLGCCCKoGDDJooEEoJFF"],
-    [45, "FBBIJKFoGIJKAAGIoLCCDDoLooHoooooHEEE"],
-    [44, "GoBBooGCCCoLAAHIKLDDHIKLoooJEEoFFJoo"],
-    [44, "GoBBooGCCCKoAAHIKLDDHIKLoooJEEoFFJoo"],
-    [44, "GBBoLMGHIoLMGHIAANCCJKoNooJKDDoEEFFo"],
-    [44, "HoBBBMHCCJLMAAIJLMDDIKLooooKEEoFFGGo"],
-    [44, "GoBBooGCCCKLAAHIKLDDHIKLoooJEEoFFJoo"],
-    [44, "BBHooLGoHCCLGoAAJLDDoIJoEEEIKoFFoIKo"],
-    [44, "BBHooLGoHCCLGoAAJLDDoIJoEEEIKoFFFIKo"],
-    [44, "BBGooKFoGCCKFoAAILDDoHILEEEHJooooHJo"],
-    [44, "BBICCoHoIoKoHAAoKLHDDDKLoooJEEFFoJGG"],
-    [43, "HoBBBMHCCJLMAAIJLoDDIKLooooKEEoFFGGo"],
-    [43, "BBHooLGoHCCLGoAAJoDDoIJoEEEIKoFFFIKo"],
-    [43, "GBBBooGCCCoKAAHIoKDDHIoKoooJEEoFFJoo"],
-    [43, "ooGBBKooGHoKAAGHJKFCCCJoFDDIooEEoIoo"],
-    [43, "GooBBBGooIoLAAoIKLCCCJKLooHJDDEEHFFo"],
-    [43, "GBBBooGCCCKoAAHIKoDDHIKooooJEEoFFJoo"],
-    [43, "ooGBBBooGooKAAHIJKCCHIJLFDDooLFEEEoL"],
-    [43, "ooHBBKooHIoKAAHIoKGCCCooGDDJooEEoJFF"],
-    [43, "BBHCCCooHooJAAHooJGDDEEJGFFIoooooIoo"],
-    [42, "BBHooLGoHCCLGoAAJoDDoIJoEEEIKoFFoIKo"],
-    [42, "FBBoKoFGHoKLFGHAALCCCJoLooIJDDEEIooo"],
-    [42, "ooHBBBooHoooAAIJKLCCIJKLFGDDoLFGEEEo"],
-    [42, "BBBooKooHooKooHAAKCCIJooFGIJDDFGEEEo"],
-    [42, "GoBBooGCCCoKAAHIoKDDHIoKoooJEEoFFJoo"],
-    [42, "HoBBBoHCCJLoAAIJLoDDIKLooooKEEoFFGGo"],
-    [42, "GoBBooGCCCKoAAHIKoDDHIKooooJEEoFFJoo"],
-    [42, "FoBBBoFooHJKAAoHJKCCCIJKooGIDDEEGooo"],
-    [42, "GBBICCGoHIoKAAHooKooHDDKoooJEEFFFJoo"],
-    [42, "BBGooKFoGCCKFoAAIKDDoHIoEEEHJooooHJo"],
-    [42, "BBICCoHoIoKoHAAoKoHDDDKooooJEEFFoJGG"],
-    [41, "oBBBKMCCoIKMAAoILNGDDJLNGoHJEEFFHooo"],
-    [41, "BBoIJoCCCIJLAAoIKLGoDDKMGoHEEMFFHooo"],
-    [41, "GooJBBGooJCCHAAJooHoIDDKEEIooKFFFooK"],
-    [41, "BBBIJoCCCIJLAAoIKLGoDDKMGoHEEMFFHooo"],
-    [41, "BBGooKFoGCCKFoAAIoDDoHIoEEEHJooooHJo"],
-    [41, "GBBBoKGoHCCKAAHIoLoDDIoLoooJEEFFFJoo"],
-    [41, "GoBBCCGDDDoKAAHIoKooHIEEoFFFJLooooJL"],
-    [41, "BBHoooGoHCCoGoAAJoDDoIJoEEEIKoFFFIKo"],
-    [41, "ooGBBJooGHoJAAGHoJFCCCooFDDIooEEoIoo"],
-    [40, "ooGBBBooGoooAAHIJKCCHIJKoFDDoKoFEEEo"],
-    [40, "BBHoooGoHCCoGoAAJoDDoIJoEEEIKoFFoIKo"],
-    [40, "FoooooFBBBoKAAGHJKCCGHJKoooIDDoEEIoo"],
-    [40, "FoBBBoFooHJoAAoHJKCCCIJKooGIDDEEGooo"],
-    [40, "BBHoCCooHDDKAAIooKGoIEELGFFJoLGooJoo"],
-    [40, "oGBBBKoGoooKoAAIJLCCHIJLFoHDDLFoHEEE"],
-    [40, "BBHoooFoHCCCFAAIJKDDoIJKGooIoLGEEEoL"],
+    [49, "BBBKLMHCCKLMHoAALMDDJooooIJEEooIFFGG"],
+    [49, "ooHBBBooHJooAAIJoKCCIDDKoGEEoKoGFFoo"],
+    [49, "oooJBBoCCJLoAAIKLoDDIKEEHFFFoMHGGGoM"],
+    [49, "oooJBBoCCJLoAAIKLoDDIKEEHFFFoMHoGGoM"],
+    [50, "ooIBBBooIKooAAJKoLCCJDDLGHEEoLGHFFoo"],
+    [51, "GBBoLoGHIoLMGHIAAMCCCKoMooJKDDEEJFFo"],
   ],
 };
 
@@ -610,7 +644,6 @@ export default function RushHour() {
   const [playing, setPlaying] = useState(false);
   const [stepIdx, setStepIdx] = useState(-1);
   const [won, setWon] = useState(false);
-  const [userMoves, setUserMoves] = useState(0);
   const [drag, setDrag] = useState(null); // { index, orientation, startClient, startCell, min, max, offsetPx }
   const timerRef = useRef(null);
   const carsRef = useRef(cars);
@@ -627,7 +660,6 @@ export default function RushHour() {
     setCars(puzzle.cars.map((c) => ({ ...c })));
     setStepIdx(-1);
     setWon(false);
-    setUserMoves(0);
     setDrag(null);
   }, [puzzle, stopPlayback]);
 
@@ -641,7 +673,6 @@ export default function RushHour() {
       setCars(p.cars.map((c) => ({ ...c })));
       setStepIdx(-1);
       setWon(false);
-      setUserMoves(0);
       setGenerating(false);
     }, 20);
   }, [stopPlayback]);
@@ -650,7 +681,6 @@ export default function RushHour() {
     stopPlayback();
     setDrag(null);
     setWon(false);
-    setUserMoves(0);
     let current = puzzle.cars.map((c) => ({ ...c }));
     setCars(current);
     setStepIdx(-1);
@@ -681,30 +711,6 @@ export default function RushHour() {
 
   useEffect(() => () => stopPlayback(), [stopPlayback]);
 
-  // Auto-slide the hero car out once its path to the exit is unblocked,
-  // so players don't have to manually drag it the rest of the way.
-  useEffect(() => {
-    if (mode !== "play" || playing || won || drag) return;
-    const hero = cars[0];
-    if (hero.col + hero.length - 1 >= SIZE - 1) return;
-    const grid = buildGrid(cars);
-    let clear = true;
-    for (let col = hero.col + hero.length; col < SIZE; col++) {
-      if (grid[hero.row][col] !== -1) { clear = false; break; }
-    }
-    if (!clear) return;
-    const t = setTimeout(() => {
-      setCars((prev) => {
-        const next = prev.map((c) => ({ ...c }));
-        next[0].col = SIZE + 1;
-        return next;
-      });
-      setWon(true);
-      setUserMoves((n) => n + 1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [cars, mode, playing, won, drag]);
-
   // ---------- drag handlers (play mode only) ----------
   const handlePointerDown = (e, index) => {
     if (mode !== "play" || playing || won) return;
@@ -724,14 +730,6 @@ export default function RushHour() {
 
   const handlePointerMove = (e) => {
     if (!drag) return;
-    // Pointer capture keeps delivering move events to this element even after
-    // the button has been released if a pointerup was ever missed (e.g. the
-    // button came up outside the window) — treat a buttonless move as a release
-    // so the car doesn't keep following the cursor forever.
-    if (e.buttons === 0) {
-      commitDrag();
-      return;
-    }
     const client = drag.orientation === "H" ? e.clientX : e.clientY;
     const deltaPx = client - drag.startClient;
     const minPx = (drag.min - drag.startCell) * CELL;
@@ -744,7 +742,6 @@ export default function RushHour() {
     if (!drag) return;
     const deltaCells = Math.round(drag.offsetPx / CELL);
     const newCell = clamp(drag.startCell + deltaCells, drag.min, drag.max);
-    if (newCell !== drag.startCell) setUserMoves((n) => n + 1);
     setCars((prev) => {
       const next = prev.map((c) => ({ ...c }));
       if (drag.orientation === "H") next[drag.index].col = newCell;
@@ -759,23 +756,6 @@ export default function RushHour() {
   };
 
   const handlePointerUp = () => commitDrag();
-
-  // Backstop: if the element-level pointerup/pointercancel ever gets missed
-  // (e.g. the mouse button comes up outside the window) and the cursor never
-  // moves again to trigger the buttons===0 check above, this still releases
-  // the drag on the next window-level pointerup.
-  useEffect(() => {
-    if (!drag) return;
-    const release = () => commitDrag();
-    window.addEventListener("pointerup", release);
-    window.addEventListener("pointercancel", release);
-    window.addEventListener("blur", release);
-    return () => {
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
-      window.removeEventListener("blur", release);
-    };
-  }, [drag]);
 
   const boardPx = SIZE * CELL;
 
@@ -917,12 +897,12 @@ export default function RushHour() {
 
           {won && mode === "play" && (
             <div style={{
-              position: "absolute", inset: 0, background: "rgba(0,0,0,0.75)",
+              position: "absolute", inset: 0, background: `${THEME.board}ee`,
               display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-              borderRadius: 4, gap: 6, pointerEvents: "none", zIndex: 10,
+              borderRadius: 4, gap: 6, pointerEvents: "none",
             }}>
               <div style={{ fontWeight: 700, fontSize: 22, color: THEME.selected, fontFamily: THEME.fontBody, letterSpacing: 3, textTransform: "uppercase" }}>Arrived</div>
-              <div style={{ fontSize: 12, color: THEME.cream, fontFamily: THEME.fontBody, fontStyle: "italic" }}>solved in {userMoves} move{userMoves === 1 ? "" : "s"}</div>
+              <div style={{ fontSize: 12, color: THEME.cream, fontFamily: THEME.fontBody, fontStyle: "italic" }}>optimal was {puzzle.moves} moves</div>
             </div>
           )}
         </div>
